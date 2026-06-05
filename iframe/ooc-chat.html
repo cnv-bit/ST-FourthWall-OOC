@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OOC 皮下交流</title>
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #20242b;
+    color: #eef2f6;
+}
+.app { height: 100%; display: flex; flex-direction: column; }
+.header {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px 0 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    background: #262b33;
+    cursor: move;
+    user-select: none;
+}
+.title { min-width: 0; }
+.title strong { display: block; font-size: 14px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title span { display: block; color: #9aa5b1; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.close {
+    width: 32px; height: 32px; border: 1px solid rgba(255,255,255,0.12); border-radius: 6px;
+    background: transparent; color: #dbe3ea; cursor: pointer; font-size: 20px; line-height: 1;
+}
+.status {
+    min-height: 28px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: #aab4c0;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    background: #22272f;
+}
+.status.warn { color: #ffd166; }
+.status.error { color: #ff8b8b; }
+.selectors {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    background: #242a32;
+}
+.field { min-width: 0; }
+.field label {
+    display: block;
+    margin-bottom: 4px;
+    color: #9aa5b1;
+    font-size: 11px;
+}
+select {
+    width: 100%;
+    height: 32px;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px;
+    background: #1c2026;
+    color: #eef2f6;
+    padding: 0 8px;
+    font: inherit;
+    font-size: 12px;
+}
+input[type="number"] {
+    width: 100%;
+    height: 32px;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px;
+    background: #1c2026;
+    color: #eef2f6;
+    padding: 0 8px;
+    font: inherit;
+    font-size: 12px;
+}
+.selected-entry {
+    grid-column: 1 / -1;
+    min-height: 18px;
+    color: #aab4c0;
+    font-size: 12px;
+    line-height: 1.4;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.messages {
+    flex: 1;
+    overflow: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.empty {
+    margin: auto;
+    max-width: 300px;
+    color: #9aa5b1;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.msg {
+    max-width: 88%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    line-height: 1.45;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.msg.user {
+    align-self: flex-end;
+    background: #2f7eea;
+    color: white;
+}
+.msg.assistant {
+    align-self: flex-start;
+    background: #303741;
+    border: 1px solid rgba(255,255,255,0.08);
+}
+.msg.pending::after {
+    content: "▋";
+    display: inline-block;
+    margin-left: 2px;
+    color: #2fbf9a;
+    animation: blink 1s steps(1) infinite;
+}
+.message-wrap {
+    display: flex;
+    flex-direction: column;
+    max-width: 88%;
+    gap: 6px;
+}
+.message-wrap.user { align-self: flex-end; align-items: flex-end; }
+.message-wrap.assistant { align-self: flex-start; align-items: flex-start; }
+.message-wrap .msg { max-width: 100%; }
+.message-actions {
+    display: none;
+    gap: 6px;
+    margin-top: 0;
+}
+.message-wrap.active .message-actions { display: flex; }
+.message-actions button {
+    height: 24px;
+    padding: 0 8px;
+    font-size: 12px;
+}
+.msg.assistant.bubble-segment {
+    animation: bubbleIn 160ms ease-out both;
+}
+.thinking {
+    width: 100%;
+    margin-bottom: 4px;
+    padding: 7px 9px;
+    border: 1px dashed rgba(255,255,255,0.14);
+    border-radius: 6px;
+    background: rgba(18, 22, 28, 0.72);
+    color: #aab4c0;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.thinking-label {
+    display: block;
+    margin-bottom: 3px;
+    color: #7fd8c1;
+    font-weight: 700;
+}
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(0,0,0,0.58);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+    width: min(720px, 100%);
+    max-height: min(760px, calc(100vh - 28px));
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px;
+    background: #242a32;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.46);
+}
+.modal-header,
+.modal-footer {
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+.modal-footer {
+    border-top: 1px solid rgba(255,255,255,0.1);
+    border-bottom: 0;
+    justify-content: flex-end;
+}
+.modal-title { font-size: 14px; font-weight: 700; }
+.modal-meta { font-size: 12px; color: #aab4c0; }
+.modal-body {
+    padding: 12px;
+    overflow: auto;
+}
+.prompt-segment {
+    margin-bottom: 10px;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #1c2026;
+}
+.prompt-segment-title {
+    padding: 7px 9px;
+    font-size: 12px;
+    color: #aab4c0;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.prompt-segment pre {
+    margin: 0;
+    padding: 9px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #eef2f6;
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.edit-area {
+    width: 100%;
+    min-height: 140px;
+}
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes bubbleIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.composer {
+    padding: 10px;
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 8px;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    background: #262b33;
+}
+textarea {
+    width: 100%;
+    height: 42px;
+    max-height: 120px;
+    resize: vertical;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px;
+    background: #1c2026;
+    color: #eef2f6;
+    padding: 9px 10px;
+    font: inherit;
+    font-size: 14px;
+}
+button {
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px;
+    background: #303741;
+    color: #eef2f6;
+    padding: 0 12px;
+    cursor: pointer;
+}
+button.primary { background: #2fbf9a; border-color: #2fbf9a; color: #111820; font-weight: 700; }
+button:disabled { opacity: 0.48; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="app">
+    <header class="header">
+        <div class="title">
+            <strong id="targetName">OOC 皮下交流</strong>
+            <span>导演和角色皮下，一问一答</span>
+        </div>
+        <button class="close" id="closeBtn" title="关闭" aria-label="关闭">×</button>
+    </header>
+    <div id="status" class="status">正在等待 SillyTavern 数据...</div>
+    <section class="selectors">
+        <div class="field">
+            <label for="chatLayersInput">主剧情上下文条数</label>
+            <input id="chatLayersInput" type="number" min="1" max="200" step="1" value="12">
+        </div>
+        <div class="field">
+            <label for="tokenBudgetInput">输入预算 tokens</label>
+            <input id="tokenBudgetInput" type="number" min="1000" max="32000" step="500" value="32000">
+        </div>
+        <div class="field">
+            <label for="worldSelect">世界书</label>
+            <select id="worldSelect">
+                <option value="">不注入世界书条目</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="entrySelect">条目</label>
+            <select id="entrySelect" disabled>
+                <option value="">先选择世界书</option>
+            </select>
+        </div>
+        <div id="selectedEntry" class="selected-entry">未选择世界书条目。</div>
+        <div class="field">
+            <label for="memoryWorldSelect">历史记忆世界书</label>
+            <select id="memoryWorldSelect">
+                <option value="">不注入历史记忆</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="memoryEntrySelect">历史记忆条目</label>
+            <select id="memoryEntrySelect" disabled>
+                <option value="">先选择历史记忆世界书</option>
+            </select>
+        </div>
+        <div id="selectedMemoryEntry" class="selected-entry">未选择历史记忆条目。</div>
+    </section>
+    <main id="messages" class="messages">
+        <div class="empty">这里不会写入主剧情聊天。发送一句后，角色皮下会回复一句。</div>
+    </main>
+    <form id="composer" class="composer">
+        <textarea id="input" placeholder="和角色皮下聊一句..." autocomplete="off"></textarea>
+        <button type="button" id="stopBtn" disabled>停止</button>
+        <button class="primary" id="sendBtn" type="submit" disabled>发送</button>
+    </form>
+</div>
+<div id="promptModal" class="modal-backdrop">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="promptModalTitle">
+        <div class="modal-header">
+            <div>
+                <div id="promptModalTitle" class="modal-title">发送前提示词预览</div>
+                <div id="promptModalMeta" class="modal-meta"></div>
+            </div>
+        </div>
+        <div id="promptModalBody" class="modal-body"></div>
+        <div class="modal-footer">
+            <button type="button" id="cancelPreviewBtn">不发送</button>
+            <button type="button" class="primary" id="confirmPreviewBtn">确认发送</button>
+        </div>
+    </section>
+</div>
+<div id="editModal" class="modal-backdrop">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+        <div class="modal-header">
+            <div id="editModalTitle" class="modal-title">编辑消息</div>
+        </div>
+        <div class="modal-body">
+            <textarea id="editInput" class="edit-area"></textarea>
+        </div>
+        <div class="modal-footer">
+            <button type="button" id="cancelEditBtn">取消</button>
+            <button type="button" class="primary" id="saveEditBtn">保存</button>
+        </div>
+    </section>
+</div>
+<script>
+const TYPES = {
+    ready: 'ST_FW_OOC_FRAME_READY',
+    init: 'ST_FW_OOC_INIT_DATA',
+    send: 'ST_FW_OOC_SEND_MESSAGE',
+    promptPreview: 'ST_FW_OOC_PROMPT_PREVIEW',
+    promptPreviewReady: 'ST_FW_OOC_PROMPT_PREVIEW_READY',
+    promptPreviewError: 'ST_FW_OOC_PROMPT_PREVIEW_ERROR',
+    confirmSend: 'ST_FW_OOC_CONFIRM_SEND',
+    editMessage: 'ST_FW_OOC_EDIT_MESSAGE',
+    deleteMessage: 'ST_FW_OOC_DELETE_MESSAGE',
+    cancel: 'ST_FW_OOC_CANCEL_GENERATION',
+    close: 'ST_FW_OOC_CLOSE',
+    worldSelect: 'ST_FW_OOC_WORLD_SELECT',
+    entrySelect: 'ST_FW_OOC_ENTRY_SELECT',
+    memoryWorldSelect: 'ST_FW_OOC_MEMORY_WORLD_SELECT',
+    memoryEntrySelect: 'ST_FW_OOC_MEMORY_ENTRY_SELECT',
+    settingsUpdate: 'ST_FW_OOC_SETTINGS_UPDATE',
+    panelDragStart: 'ST_FW_OOC_PANEL_DRAG_START',
+    panelDragMove: 'ST_FW_OOC_PANEL_DRAG_MOVE',
+    panelDragEnd: 'ST_FW_OOC_PANEL_DRAG_END',
+    historyUpdated: 'ST_FW_OOC_HISTORY_UPDATED',
+    worldData: 'ST_FW_OOC_WORLD_DATA',
+    streamStart: 'ST_FW_OOC_STREAM_START',
+    generationWaiting: 'ST_FW_OOC_GENERATION_WAITING',
+    streamUpdate: 'ST_FW_OOC_STREAM_UPDATE',
+    streamComplete: 'ST_FW_OOC_STREAM_COMPLETE',
+    generationCancelled: 'ST_FW_OOC_GENERATION_CANCELLED',
+    generationError: 'ST_FW_OOC_GENERATION_ERROR',
+};
+
+const state = {
+    store: null,
+    bridge: { available: false, message: '' },
+    worldData: { books: [], selectedBook: '', entries: [], selectedUid: '' },
+    memoryWorldData: { books: [], selectedBook: '', entries: [], selectedUid: '' },
+    settings: { maxChatLayers: 12, maxInputTokens: 32000 },
+    generating: false,
+    pendingMessage: '',
+    promptPreviewId: '',
+    editingMessageId: '',
+};
+
+const els = {
+    targetName: document.getElementById('targetName'),
+    status: document.getElementById('status'),
+    messages: document.getElementById('messages'),
+    input: document.getElementById('input'),
+    sendBtn: document.getElementById('sendBtn'),
+    stopBtn: document.getElementById('stopBtn'),
+    closeBtn: document.getElementById('closeBtn'),
+    worldSelect: document.getElementById('worldSelect'),
+    entrySelect: document.getElementById('entrySelect'),
+    selectedEntry: document.getElementById('selectedEntry'),
+    memoryWorldSelect: document.getElementById('memoryWorldSelect'),
+    memoryEntrySelect: document.getElementById('memoryEntrySelect'),
+    selectedMemoryEntry: document.getElementById('selectedMemoryEntry'),
+    chatLayersInput: document.getElementById('chatLayersInput'),
+    tokenBudgetInput: document.getElementById('tokenBudgetInput'),
+    composer: document.getElementById('composer'),
+    promptModal: document.getElementById('promptModal'),
+    promptModalMeta: document.getElementById('promptModalMeta'),
+    promptModalBody: document.getElementById('promptModalBody'),
+    cancelPreviewBtn: document.getElementById('cancelPreviewBtn'),
+    confirmPreviewBtn: document.getElementById('confirmPreviewBtn'),
+    editModal: document.getElementById('editModal'),
+    editInput: document.getElementById('editInput'),
+    cancelEditBtn: document.getElementById('cancelEditBtn'),
+    saveEditBtn: document.getElementById('saveEditBtn'),
+};
+
+function post(type, payload = {}) {
+    window.parent.postMessage({ source: 'STFourthWallOOCFrame', type, ...payload }, window.location.origin);
+}
+
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
+    }[ch]));
+}
+
+function decodeHtmlEntities(value) {
+    const textarea = document.createElement('textarea');
+    textarea.innerHTML = String(value ?? '');
+    return textarea.value;
+}
+
+function splitAssistantBubbles(content, pending = false) {
+    const text = String(content || '').trim();
+    if (!text || pending) return [text];
+
+    const tagged = [...text.matchAll(/<bubble\b[^>]*>([\s\S]*?)<\/bubble>/gi)]
+        .map(match => decodeHtmlEntities(match[1]).trim())
+        .filter(Boolean);
+    if (tagged.length) return tagged;
+
+    const byBlankLine = text.split(/\n{2,}/).map(item => item.trim()).filter(Boolean);
+    if (byBlankLine.length > 1 && byBlankLine.length <= 4) return byBlankLine;
+
+    return [text.replace(/<\/?bubble\b[^>]*>/gi, '').trim()];
+}
+
+function activeSession() {
+    const sessions = state.store?.sessions || [];
+    return sessions.find(item => item.id === state.store?.activeSessionId) || sessions[0] || { history: [] };
+}
+
+function setStatus(text, mode = '') {
+    els.status.textContent = text;
+    els.status.className = `status ${mode}`.trim();
+}
+
+function renderHistory(streamText = null, streamThinking = null) {
+    const history = [...(activeSession().history || [])];
+    if (streamText !== null) {
+        const last = history[history.length - 1];
+        if (last?.role === 'assistant') {
+            last.content = streamText;
+            if (streamThinking !== null) last.thinking = streamThinking;
+            last.pending = true;
+        } else {
+            history.push({ role: 'assistant', content: streamText, thinking: streamThinking || '', pending: true });
+        }
+    }
+
+    if (!history.length) {
+        els.messages.innerHTML = '<div class="empty">这里不会写入主剧情聊天。发送一句后，角色皮下会回复一句。</div>';
+        return;
+    }
+
+    els.messages.innerHTML = history.map(message => {
+        const role = message.role === 'user' ? 'user' : 'assistant';
+        const pending = message.pending || (state.generating && role === 'assistant' && !message.content);
+        const content = message.content || (pending ? '正在生成...' : '');
+        const thinking = role === 'assistant' && message.thinking
+            ? `<div class="thinking"><span class="thinking-label">thinking</span>${escapeHtml(message.thinking)}</div>`
+            : '';
+        const id = escapeHtml(message.id || '');
+        const bubbles = role === 'assistant'
+            ? splitAssistantBubbles(content, pending)
+            : [content];
+        const bubbleHtml = bubbles.map((bubble, bubbleIndex) => {
+            const style = role === 'assistant' && !pending ? ` style="animation-delay:${Math.min(bubbleIndex * 120, 360)}ms"` : '';
+            const segmentClass = role === 'assistant' && bubbles.length > 1 ? ' bubble-segment' : '';
+            return `<div class="msg ${role}${pending ? ' pending' : ''}${segmentClass}" data-action="toggle" data-id="${id}"${style}>${escapeHtml(bubble)}</div>`;
+        }).join('');
+        const actions = pending ? '' : `<div class="message-actions">
+            <button type="button" data-action="edit" data-id="${id}">编辑</button>
+            <button type="button" data-action="delete" data-id="${id}">删除</button>
+        </div>`;
+        return `<div class="message-wrap ${role}" data-id="${id}">
+            ${thinking}
+            ${bubbleHtml}
+            ${actions}
+        </div>`;
+    }).join('');
+    els.messages.scrollTop = els.messages.scrollHeight;
+}
+
+function openPromptPreview(previewId, preview) {
+    state.promptPreviewId = previewId;
+    const messages = Array.isArray(preview?.messages) ? preview.messages : [];
+    els.promptModalMeta.textContent = `${messages.length} 段消息；主剧情 ${preview?.maxChatLayers ?? ''} 条；输入预算 ${preview?.maxInputTokens ?? ''} tokens；回复上限 ${preview?.maxTokens ?? ''}；source=${preview?.api?.source || ''}；model=${preview?.api?.model || ''}`;
+    els.promptModalBody.innerHTML = messages.map(message => `
+        <article class="prompt-segment">
+            <div class="prompt-segment-title">#${Number(message.index) + 1} ${escapeHtml(message.role)} · ${message.length} 字符</div>
+            <pre>${escapeHtml(message.content)}</pre>
+        </article>
+    `).join('');
+    els.promptModal.classList.add('open');
+    els.confirmPreviewBtn.focus();
+}
+
+function closePromptPreview() {
+    state.promptPreviewId = '';
+    state.pendingMessage = '';
+    els.promptModal.classList.remove('open');
+    els.promptModalBody.innerHTML = '';
+}
+
+function openEditModal(messageId) {
+    const message = (activeSession().history || []).find(item => String(item.id || '') === String(messageId || ''));
+    if (!message || message.pending) return;
+    state.editingMessageId = message.id;
+    els.editInput.value = message.content || '';
+    els.editModal.classList.add('open');
+    els.editInput.focus();
+}
+
+function closeEditModal() {
+    state.editingMessageId = '';
+    els.editModal.classList.remove('open');
+}
+
+function syncControls() {
+    const bridgeReady = !!state.bridge?.available;
+    els.sendBtn.disabled = state.generating || !bridgeReady;
+    els.stopBtn.disabled = !state.generating;
+    els.input.disabled = state.generating || !bridgeReady;
+}
+
+function renderWorldbooks(data = {}) {
+    const isMemory = data.selector === 'memory';
+    const dataKey = isMemory ? 'memoryWorldData' : 'worldData';
+    const worldSelect = isMemory ? els.memoryWorldSelect : els.worldSelect;
+    const entrySelect = isMemory ? els.memoryEntrySelect : els.entrySelect;
+    const selectedEl = isMemory ? els.selectedMemoryEntry : els.selectedEntry;
+    const emptyBookText = isMemory ? '不注入历史记忆' : '不注入世界书条目';
+    const firstSelectText = isMemory ? '先选择历史记忆世界书' : '先选择世界书';
+    const emptySelectedText = isMemory ? '未选择历史记忆条目。' : '未选择世界书条目。';
+
+    state[dataKey] = {
+        books: Array.isArray(data.books) ? data.books : state[dataKey].books,
+        selectedBook: data.selectedBook ?? state[dataKey].selectedBook ?? '',
+        entries: Array.isArray(data.entries) ? data.entries : [],
+        selectedUid: data.selectedUid ?? '',
+    };
+
+    const current = state[dataKey];
+    worldSelect.innerHTML = `<option value="">${emptyBookText}</option>`
+        + current.books.map(book => `<option value="${escapeHtml(book)}">${escapeHtml(book)}</option>`).join('');
+    worldSelect.value = current.selectedBook || '';
+
+    const entries = current.entries || [];
+    if (!current.selectedBook) {
+        entrySelect.innerHTML = `<option value="">${firstSelectText}</option>`;
+        entrySelect.disabled = true;
+        selectedEl.textContent = emptySelectedText;
+        return;
+    }
+
+    entrySelect.disabled = false;
+    entrySelect.innerHTML = '<option value="">不选择条目</option>'
+        + entries.map(entry => `<option value="${escapeHtml(entry.uid)}">${escapeHtml(entry.label || entry.uid)}</option>`).join('');
+    entrySelect.value = String(current.selectedUid ?? '');
+
+    const selected = entries.find(entry => String(entry.uid) === String(current.selectedUid));
+    selectedEl.textContent = selected
+        ? `已选择：${selected.label || selected.uid}。后续 OOC 会注入该${isMemory ? '历史记忆' : '世界书'}条目内容。`
+        : emptySelectedText;
+}
+
+function applyInit(data) {
+    state.store = data.store || state.store;
+    state.bridge = data.bridge || state.bridge;
+    state.settings = data.settings || state.settings;
+    els.chatLayersInput.value = Math.max(1, Math.min(200, Number(state.settings.maxChatLayers || 12)));
+    els.tokenBudgetInput.value = Math.max(1000, Math.min(32000, Number(state.settings.maxInputTokens || 32000)));
+    els.targetName.textContent = `${data.targetName || 'Assistant'} · OOC`;
+
+    if (state.bridge?.available) {
+        setStatus('已连接 LittleWhiteBox 生成桥，默认流式。');
+    } else {
+        setStatus(state.bridge?.message || 'LittleWhiteBox 生成桥不可用。', 'warn');
+    }
+
+    renderHistory();
+    if (data.store?.selectedWorldbook || data.store?.selectedCharacterEntries?.length) {
+        const selected = data.store.selectedCharacterEntries?.[0];
+        state.worldData.selectedBook = data.store.selectedWorldbook || selected?.book || '';
+        state.worldData.selectedUid = selected?.uid ?? '';
+    }
+    if (data.store?.selectedMemoryWorldbook || data.store?.selectedMemoryEntries?.length) {
+        const selected = data.store.selectedMemoryEntries?.[0];
+        state.memoryWorldData.selectedBook = data.store.selectedMemoryWorldbook || selected?.book || '';
+        state.memoryWorldData.selectedUid = selected?.uid ?? '';
+    }
+    syncControls();
+}
+
+window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data || {};
+    if (data.source !== 'STFourthWallOOC') return;
+
+    switch (data.type) {
+        case TYPES.init:
+            applyInit(data);
+            break;
+        case TYPES.historyUpdated:
+            state.store = data.store || state.store;
+            renderHistory();
+            break;
+        case TYPES.worldData:
+            if (data.error) setStatus(data.error, 'error');
+            renderWorldbooks(data);
+            break;
+        case TYPES.streamStart:
+            state.generating = true;
+            setStatus('生成中...');
+            syncControls();
+            renderHistory();
+            break;
+        case TYPES.promptPreviewReady:
+            setStatus('请确认本轮提示词。');
+            openPromptPreview(data.previewId, data.preview);
+            syncControls();
+            break;
+        case TYPES.promptPreviewError:
+            setStatus(data.message || '提示词预览构建失败。', 'error');
+            if (state.pendingMessage) {
+                els.input.value = state.pendingMessage;
+                state.pendingMessage = '';
+            }
+            syncControls();
+            break;
+        case TYPES.generationWaiting:
+            setStatus(data.message || '仍在等待生成启动...', 'warn');
+            break;
+        case TYPES.streamUpdate:
+            setStatus('生成中...');
+            renderHistory(data.text || '', data.thinking || '');
+            break;
+        case TYPES.streamComplete:
+            state.generating = false;
+            setStatus('回复完成。');
+            syncControls();
+            renderHistory(data.finalText || '', data.thinking || '');
+            break;
+        case TYPES.generationCancelled:
+            state.generating = false;
+            setStatus('已停止。');
+            syncControls();
+            renderHistory();
+            break;
+        case TYPES.generationError:
+            state.generating = false;
+            setStatus(data.message || '生成失败。', 'error');
+            syncControls();
+            renderHistory();
+            break;
+        default:
+            break;
+    }
+});
+
+els.composer.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const message = els.input.value.trim();
+    if (!message || state.generating || !state.bridge?.available) return;
+    state.pendingMessage = message;
+    els.input.value = '';
+    post(TYPES.send, { message });
+});
+
+els.messages.addEventListener('click', (event) => {
+    const target = event.target;
+    const action = target?.dataset?.action;
+    const id = target?.dataset?.id;
+    if (!action || !id) return;
+
+    if (action === 'toggle') {
+        const wrap = target.closest('.message-wrap');
+        const wasActive = wrap.classList.contains('active');
+        els.messages.querySelectorAll('.message-wrap.active').forEach(item => item.classList.remove('active'));
+        if (!wasActive) wrap.classList.add('active');
+    } else if (action === 'edit') {
+        openEditModal(id);
+    } else if (action === 'delete') {
+        post(TYPES.deleteMessage, { messageId: id });
+    }
+});
+els.cancelPreviewBtn.addEventListener('click', () => {
+    if (state.pendingMessage) els.input.value = state.pendingMessage;
+    closePromptPreview();
+    setStatus('已取消发送。');
+});
+els.confirmPreviewBtn.addEventListener('click', () => {
+    const previewId = state.promptPreviewId;
+    closePromptPreview();
+    if (previewId) post(TYPES.confirmSend, { previewId });
+});
+els.cancelEditBtn.addEventListener('click', closeEditModal);
+els.saveEditBtn.addEventListener('click', () => {
+    const messageId = state.editingMessageId;
+    const content = els.editInput.value;
+    closeEditModal();
+    if (messageId) post(TYPES.editMessage, { messageId, content });
+});
+els.stopBtn.addEventListener('click', () => post(TYPES.cancel));
+els.closeBtn.addEventListener('click', () => post(TYPES.close));
+els.worldSelect.addEventListener('change', () => {
+    els.entrySelect.disabled = true;
+    els.entrySelect.innerHTML = '<option value="">正在加载条目...</option>';
+    els.selectedEntry.textContent = '正在读取世界书条目...';
+    post(TYPES.worldSelect, { bookName: els.worldSelect.value });
+});
+els.entrySelect.addEventListener('change', () => {
+    post(TYPES.entrySelect, {
+        bookName: els.worldSelect.value,
+        uid: els.entrySelect.value,
+    });
+});
+els.memoryWorldSelect.addEventListener('change', () => {
+    els.memoryEntrySelect.disabled = true;
+    els.memoryEntrySelect.innerHTML = '<option value="">正在加载条目...</option>';
+    els.selectedMemoryEntry.textContent = '正在读取历史记忆条目...';
+    post(TYPES.memoryWorldSelect, { bookName: els.memoryWorldSelect.value });
+});
+els.memoryEntrySelect.addEventListener('change', () => {
+    post(TYPES.memoryEntrySelect, {
+        bookName: els.memoryWorldSelect.value,
+        uid: els.memoryEntrySelect.value,
+    });
+});
+function postSettingsUpdate() {
+    post(TYPES.settingsUpdate, {
+        settings: {
+            maxChatLayers: Number(els.chatLayersInput.value),
+            maxInputTokens: Number(els.tokenBudgetInput.value),
+        },
+    });
+}
+els.chatLayersInput.addEventListener('change', postSettingsUpdate);
+els.tokenBudgetInput.addEventListener('change', postSettingsUpdate);
+els.input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        els.composer.requestSubmit();
+    }
+});
+
+document.querySelector('.header').addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button')) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    post(TYPES.panelDragStart);
+
+    const onMove = (moveEvent) => {
+        post(TYPES.panelDragMove, {
+            dx: moveEvent.clientX - startX,
+            dy: moveEvent.clientY - startY,
+        });
+    };
+    const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        post(TYPES.panelDragEnd);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+});
+
+post(TYPES.ready);
+</script>
+</body>
+</html>
