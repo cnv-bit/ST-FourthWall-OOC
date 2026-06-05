@@ -4,7 +4,7 @@ export const STREAM_SESSION_ID = 'xb10';
 
 export const DEFAULT_SETTINGS = {
     enabled: true,
-    stream: true,
+    stream: false,
     maxChatLayers: 12,
     maxOocTurns: 10,
     maxInputTokens: 32000,

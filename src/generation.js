@@ -381,6 +381,34 @@ async function tryNonstreamFallback() {
     }
 }
 
+async function runLittleWhiteBoxNonstream(messages) {
+    const gen = window.xiaobaixStreamingGeneration;
+    const currentApi = getCurrentLwbApiOption();
+    const result = await gen.xbgenrawCommand({
+        id: STREAM_SESSION_ID,
+        top64: b64UrlEncode(JSON.stringify(messages.top)),
+        bottomuser: messages.bottom,
+        nonstream: 'true',
+        max_tokens: String(getSafeMaxTokens()),
+        api: currentApi.api,
+        model: currentApi.model,
+        as: 'user',
+    }, '');
+    const finalText = normalizeReply(result);
+    const thinking = extractTag(result, 'thinking') || extractTagPartial(result, 'thinking');
+    if (!finalText) {
+        throw new Error(`非流式生成返回空正文；rawLen=${String(result || '').length}; thinkingLen=${String(thinking || '').length}`);
+    }
+    resetGenerationState();
+    replaceLastAssistant(finalText, { thinking, pending: false });
+    postToFrame({
+        type: FRAME_TYPES.streamComplete,
+        finalText,
+        thinking,
+    });
+    postHistory();
+}
+
 async function tryDirectCallApiProbe(messages) {
     const gen = window.xiaobaixStreamingGeneration;
     const rawMessages = buildRawMessages(messages);
@@ -550,22 +578,19 @@ export async function confirmGeneration(previewId) {
             return;
         }
 
-        startDoneListener();
-
-        lastCommandResult = '';
-        const commandResult = await gen.xbgenrawCommand({
-            id: STREAM_SESSION_ID,
-            top64: b64UrlEncode(JSON.stringify(preview.messages.top)),
-            bottomuser: preview.messages.bottom,
-            nonstream: 'false',
-            max_tokens: String(getSafeMaxTokens()),
-            api: currentApi.api,
-            model: currentApi.model,
-            as: 'user',
-        }, '');
-        lastCommandResult = String(commandResult || '');
-
-        startPolling();
+        try {
+            await runLittleWhiteBoxNonstream(preview.messages);
+        } catch (nonstreamError) {
+            const directProbe = await tryDirectCallApiProbe(preview.messages);
+            if (directProbe.success) return;
+            resetGenerationState();
+            removeLastAssistantIfEmpty();
+            postToFrame({
+                type: FRAME_TYPES.generationError,
+                message: `非流式生成失败：${describeError(nonstreamError)}。${directProbe.message} 消息结构：${describeMessages(preview.messages)}`,
+            });
+            postHistory();
+        }
     } catch (error) {
         stopPolling();
         resetGenerationState();
